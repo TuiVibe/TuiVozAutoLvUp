@@ -111,11 +111,12 @@ function persistCookies(file) {
     return;
   }
   // Multi: map account name → export position, write rotated pairs in.
+  // acc.pairs only exists after armAccount ran — later slots skip.
   if (Array.isArray(parsed)) {
-    ACCOUNTS.forEach((acc, i) => { if (acc.name === `account${i + 1}`) pairsInto(parsed[i], acc.pairs); });
+    ACCOUNTS.forEach((acc, i) => { if (acc.name === `account${i + 1}` && acc.pairs) pairsInto(parsed[i], acc.pairs); });
   } else {
     for (const acc of ACCOUNTS) {
-      if (acc.name in parsed) parsed[acc.name] = pairsInto(parsed[acc.name], acc.pairs);
+      if (acc.pairs && acc.name in parsed) parsed[acc.name] = pairsInto(parsed[acc.name], acc.pairs);
     }
   }
   writeFileSync(file, JSON.stringify(parsed, null, 2) + '\n');
