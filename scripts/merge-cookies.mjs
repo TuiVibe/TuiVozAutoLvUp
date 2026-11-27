@@ -1,21 +1,34 @@
 #!/usr/bin/env node
+// merge-cookies.mjs — collect selected VOZ_COOKIES_<n> env vars into
+// cookies.json ({n: export} map) for the ping script.
+//
+// ACCOUNTS env: comma list of numbers to merge, e.g. "1,2,3" → reads
+// VOZ_COOKIES_1, VOZ_COOKIES_2, VOZ_COOKIES_3. Unset/empty → "1".
 
 import { writeFileSync } from 'node:fs';
 
-const secrets = JSON.parse(process.env.SECRETS_JSON || '{}');
+const wanted = (process.env.ACCOUNTS || '1')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
 const out = {};
-for (const [key, value] of Object.entries(secrets)) {
-  if (!/^VOZ_COOKIES_/i.test(key) || !value) continue;
-  const name = key.slice('VOZ_COOKIES_'.length).toLowerCase();
+const missing = [];
+for (const n of wanted) {
+  const value = (process.env[`VOZ_COOKIES_${n}`] || '').trim();
+  if (!value) { missing.push(n); continue; }
   try {
-    out[name] = JSON.parse(value);
+    out[n] = JSON.parse(value);   // export pasted as JSON
   } catch {
-    out[name] = value;
+    out[n] = value;               // raw "a=1; b=2" header string
   }
 }
-const names = Object.keys(out);
+for (const n of missing) {
+  console.warn(`::warning::account ${n} listed in ACCOUNTS but VOZ_COOKIES_${n} secret is empty/missing`);
+}
+const names = Object.keys(out).sort((a, b) => a - b);
 if (!names.length) {
-  console.error('No VOZ_COOKIES_* secrets found. Create VOZ_COOKIES_1, VOZ_COOKIES_2, ... in repo Settings.');
+  console.error('No usable VOZ_COOKIES_* secrets. Set them in repo Settings - Secrets - Actions.');
   process.exit(1);
 }
 writeFileSync('cookies.json', JSON.stringify(out, null, 2) + '\n');

@@ -5,16 +5,20 @@ pixel + Siropu `track-view`) to farm supporter points — no browser needed.
 
 ## Setup (once)
 
-1. **Secrets `VOZ_COOKIES_<name>`** — one secret **per account**:
-   - `VOZ_COOKIES_1`, `VOZ_COOKIES_2`, `VOZ_COOKIES_main`, ... any suffix
+1. **Secrets `VOZ_COOKIES_<n>`** — one secret **per account**:
+   - `VOZ_COOKIES_1`, `VOZ_COOKIES_2`, `VOZ_COOKIES_3`, ... (1–16 declared
+     in the workflow; more = copy a line in `env`, bump number)
    - Value: that account's Cookie-Editor export for voz.vn (the
      `[{name, value, domain, ...}]` array). A `{name: value}` map or raw
      `a=1; b=2` cookie header also works.
-   - The workflow merges every `VOZ_COOKIES_*` secret automatically —
-     add an account = add a secret, nothing else to touch.
    - `cf_clearance` is unnecessary (stripped automatically when proxying).
    - Export fresh while logged in — `xf_session` dies in ~an hour of idle;
      `xf_user` is the long-lived one.
+
+2. **Variable `ACCOUNTS`** — comma list selecting which secrets merge,
+   e.g. `1,2,3` → runs `VOZ_COOKIES_1..3`. Unset → `1`.
+   Listed-but-empty slots warn and skip; accounts run sequentially in
+   one job — one dead account doesn't stop the rest.
 
 2. **Secret `VOZ_BASE`** (optional) — route through your proxy.
    Unset → direct `https://voz.vn` (GH runner IPs may hit CF challenge).

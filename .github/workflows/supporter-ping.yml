@@ -12,8 +12,7 @@ concurrency:
 jobs:
   ping:
     runs-on: ubuntu-latest
-    env:
-      VOZ_BASE: ${{ secrets.VOZ_BASE }}
+    timeout-minutes: 15
     steps:
       - name: Check out repo
         uses: actions/checkout@v4
@@ -25,13 +24,32 @@ jobs:
 
       - name: Merge VOZ_COOKIES_* secrets into cookies.json
         env:
-          SECRETS_JSON: ${{ toJSON(secrets) }}
-        run: |
-          node scripts/merge-cookies.mjs
+          ACCOUNTS: ${{ vars.ACCOUNTS || '1' }}
+          VOZ_COOKIES_1:  ${{ secrets.VOZ_COOKIES_1 }}
+          VOZ_COOKIES_2:  ${{ secrets.VOZ_COOKIES_2 }}
+          VOZ_COOKIES_3:  ${{ secrets.VOZ_COOKIES_3 }}
+          VOZ_COOKIES_4:  ${{ secrets.VOZ_COOKIES_4 }}
+          VOZ_COOKIES_5:  ${{ secrets.VOZ_COOKIES_5 }}
+          VOZ_COOKIES_6:  ${{ secrets.VOZ_COOKIES_6 }}
+          VOZ_COOKIES_7:  ${{ secrets.VOZ_COOKIES_7 }}
+          VOZ_COOKIES_8:  ${{ secrets.VOZ_COOKIES_8 }}
+          VOZ_COOKIES_9:  ${{ secrets.VOZ_COOKIES_9 }}
+          VOZ_COOKIES_10: ${{ secrets.VOZ_COOKIES_10 }}
+          VOZ_COOKIES_11: ${{ secrets.VOZ_COOKIES_11 }}
+          VOZ_COOKIES_12: ${{ secrets.VOZ_COOKIES_12 }}
+          VOZ_COOKIES_13: ${{ secrets.VOZ_COOKIES_13 }}
+          VOZ_COOKIES_14: ${{ secrets.VOZ_COOKIES_14 }}
+          VOZ_COOKIES_15: ${{ secrets.VOZ_COOKIES_15 }}
+          VOZ_COOKIES_16: ${{ secrets.VOZ_COOKIES_16 }}
+        run: node scripts/merge-cookies.mjs
 
       - name: Mask proxy base URL
+        env:
+          VOZ_BASE: ${{ secrets.VOZ_BASE }}
         if: ${{ env.VOZ_BASE != '' }}
         run: echo "::add-mask::$VOZ_BASE"
 
       - name: Run supporter ping
+        env:
+          VOZ_BASE: ${{ secrets.VOZ_BASE }}
         run: node scripts/voz-supporter-ping.mjs --cookies cookies.json --once --bursts 3 --base "$VOZ_BASE" --persist
