@@ -1,0 +1,51 @@
+name: voz supporter ping
+
+on:
+  schedule:
+    # Every hour at minute 7 (spread off the top-of-hour rush — GitHub
+    # throttles cron; best-effort hourly, may jitter a few minutes).
+    - cron: '7 * * * *'
+  workflow_dispatch:   # Actions tab → run manually for testing
+
+concurrency:
+  group: supporter-ping
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One parallel job per account slot. Set secrets VOZ_COOKIES_1..N —
+    # empty slots skip themselves. To add more accounts: create
+    # VOZ_COOKIES_9, _10, ... and extend the slot list below.
+    strategy:
+      fail-fast: false            # one dead cookie shouldn't kill the others
+      matrix:
+        slot: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      # Format resolves per slot: VOZ_COOKIES_1, VOZ_COOKIES_2, ...
+      VOZ_COOKIES: ${{ secrets[format('VOZ_COOKIES_{0}', matrix.slot)] }}
+      # Secret VOZ_BASE overrides the proxy route when needed
+      VOZ_BASE: ${{ secrets.VOZ_BASE }}
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22   # needs >=20 for Headers.getSetCookie()
+
+      - name: Skip empty slot
+        if: ${{ env.VOZ_COOKIES == '' }}
+        run: echo "slot ${{ matrix.slot }}: no VOZ_COOKIES_${{ matrix.slot }} secret — skipping"
+
+      - name: Write cookies.json from secret
+        if: ${{ env.VOZ_COOKIES != '' }}
+        run: |
+          printf '%s' "$VOZ_COOKIES" > cookies.json
+          node -e "const c=JSON.parse(require('fs').readFileSync('cookies.json','utf8'));console.log('cookies loaded:',(Array.isArray(c)?c:Object.keys(c)).length)"
+
+      - name: Run supporter ping
+        if: ${{ env.VOZ_COOKIES != '' }}
+        run: node scripts/voz-supporter-ping.mjs --cookies cookies.json --once --bursts 3 --base "$VOZ_BASE" --persist
