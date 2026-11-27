@@ -12,7 +12,6 @@ concurrency:
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     env:
       VOZ_BASE: ${{ secrets.VOZ_BASE }}
     steps:
