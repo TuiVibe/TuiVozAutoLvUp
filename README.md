@@ -14,12 +14,14 @@ pixel + Siropu `track-view`) to farm supporter points — no browser needed.
    - `cf_clearance` is unnecessary (stripped automatically when proxying).
    - Export fresh while logged in — `xf_session` dies in ~an hour of idle;
      `xf_user` is the long-lived one.
-   - Unset slots skip automatically. More than 8 accounts: extend the matrix
-     `slot` list in the workflow.
+   - Secret numbers must match the `SLOTS` variable below.
 
-2. **Secret (optional)** — `VOZ_BASE` to route through your proxy.
-   Unset → direct `https://voz.vn` (GitHub runner IPs may hit a CF
-   challenge — set this to your proxy when deployed).
+2. **Variable `SLOTS`** — Settings → Secrets and variables → Actions →
+   Variables: JSON array of account slots to run, e.g. `[1,2,3]`.
+   Only those jobs spawn — no idle skip-jobs. Unset → `[1]`.
+
+3. **Secret `VOZ_BASE`** (optional) — route through your proxy.
+   Unset → direct `https://voz.vn` (GH runner IPs may hit CF challenge).
 
 3. Run it: Actions → **voz supporter ping** → Run workflow (or wait for the
    hourly cron at minute `07`). Each slot runs as its own parallel job —

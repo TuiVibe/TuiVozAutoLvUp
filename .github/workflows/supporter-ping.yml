@@ -15,13 +15,14 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # One parallel job per account slot. Set secrets VOZ_COOKIES_1..N —
-    # empty slots skip themselves. To add more accounts: create
-    # VOZ_COOKIES_9, _10, ... and extend the slot list below.
+    # One parallel job per account. Which slots run is controlled by repo
+    # variable SLOTS (Settings → Secrets and variables → Actions → Variables):
+    #   SLOTS = [1,2,3]   → secrets VOZ_COOKIES_1..3, three jobs
+    #   SLOTS unset       → [1] (single account)
     strategy:
       fail-fast: false            # one dead cookie shouldn't kill the others
       matrix:
-        slot: [1, 2, 3, 4, 5, 6, 7, 8]
+        slot: ${{ fromJSON(vars.SLOTS || '[1]') }}
     env:
       # Format resolves per slot: VOZ_COOKIES_1, VOZ_COOKIES_2, ...
       VOZ_COOKIES: ${{ secrets[format('VOZ_COOKIES_{0}', matrix.slot)] }}
