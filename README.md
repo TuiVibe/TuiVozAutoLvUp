@@ -45,7 +45,7 @@ bursts (~4 requests each) then exits — well inside the 15-min timeout.
 ## Local run
 
 ```sh
-node scripts/voz-supporter-ping.mjs --cookies cookies.json --once --bursts 3 --base https://vercel-proxy-1-nu.vercel.app
+node scripts/voz-supporter-ping.mjs --cookies cookies.json --once --bursts 3 --base https://XXXX.vercel.app
 ```
 
 `--persist` writes rotated `set-cookie` values back into the cookie file
