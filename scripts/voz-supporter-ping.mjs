@@ -17,7 +17,11 @@ import process from 'node:process';
 
 // Direct by default; datacenter IPs get CF-challenged — route via --base/VOZ_BASE.
 const DEFAULT_BASE = 'https://voz.vn';
-const SITE = (arg('base', env.VOZ_BASE || DEFAULT_BASE) || DEFAULT_BASE).replace(/\/$/, '');
+// Normalize: tolerate missing scheme, whitespace, trailing slash(es).
+const SITE = (arg('base', env.VOZ_BASE || DEFAULT_BASE) || DEFAULT_BASE)
+  .trim()
+  .replace(/^(?!https?:\/\/)/, 'https://')
+  .replace(/\/+$/, '');
 const DEFAULT_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:158.0) Gecko/20100101 Firefox/158.0';
 
