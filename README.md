@@ -5,21 +5,18 @@ pixel + Siropu `track-view`) to farm supporter points — no browser needed.
 
 ## Setup (once)
 
-1. **Variable `ACCOUNTS`** — Settings → Secrets and variables → Actions →
-   Variables. JSON array naming your account secrets, e.g.
-   `["1","2","backup"]`. Matrix spawns exactly that many jobs — no idle
-   slots. Unset → `["1"]`.
-
-2. **Secrets `VOZ_COOKIES_<name>`** — one per account, matching the list:
-   - `VOZ_COOKIES_1`, `VOZ_COOKIES_2`, `VOZ_COOKIES_backup`, ...
+1. **Secrets `VOZ_COOKIES_<name>`** — one secret **per account**:
+   - `VOZ_COOKIES_1`, `VOZ_COOKIES_2`, `VOZ_COOKIES_main`, ... any suffix
    - Value: that account's Cookie-Editor export for voz.vn (the
-     `[{name, value, domain: ".voz.vn", ...}]` array). A `{name: value}` map or
-     raw `a=1; b=2` cookie header works too.
+     `[{name, value, domain, ...}]` array). A `{name: value}` map or raw
+     `a=1; b=2` cookie header also works.
+   - The workflow merges every `VOZ_COOKIES_*` secret automatically —
+     add an account = add a secret, nothing else to touch.
    - `cf_clearance` is unnecessary (stripped automatically when proxying).
    - Export fresh while logged in — `xf_session` dies in ~an hour of idle;
      `xf_user` is the long-lived one.
 
-3. **Secret `VOZ_BASE`** (optional) — route through your proxy.
+2. **Secret `VOZ_BASE`** (optional) — route through your proxy.
    Unset → direct `https://voz.vn` (GH runner IPs may hit CF challenge).
    URL is masked in logs (`::add-mask::`) and the script only prints
    `route proxy (hidden)` — never the URL itself.

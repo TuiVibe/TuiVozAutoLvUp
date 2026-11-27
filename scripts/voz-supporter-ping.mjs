@@ -8,7 +8,12 @@
  * Usage:  node voz-supporter-ping.mjs --cookies cookies.json [--base <url>]
  *         [--once | --loop 10m] [--bursts 3] [--persist]
  * Env:    COOKIES_FILE, VOZ_BASE
- * Cookies: Cookie-Editor array, {name:value} map, or raw "a=1; b=2" header.
+ *
+ * cookies.json — one or many accounts:
+ *   single:  [{name,value,...}] | {name:value} | "a=1; b=2" header string
+ *   multi:   [export, export, ...] or {name: export, ...}
+ * Accounts run sequentially in the same job — one account's failure
+ * doesn't stop the others.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -31,8 +36,8 @@ function arg(name, fallback = null) {
 }
 const has = (name) => argv.includes(`--${name}`);
 
-// Cookie jar
-let cookieFormat = 'header';   // 'array' | 'map' | 'header' — input file shape
+// Cookie jar — per-account state
+let cookieFormat = 'header';   // 'array' | 'map' | 'header' — export shape
 let cookiePairs = [];          // working jar [{name, value}]
 
 function parseCookieHeader(header) {
@@ -42,42 +47,78 @@ function parseCookieHeader(header) {
   });
 }
 
+// One export → {format, pairs}. Same shapes as loadCookies accepted before.
+function pairsOf(export_) {
+  if (typeof export_ === 'string') {
+    return { format: 'header', pairs: parseCookieHeader(export_) };
+  }
+  if (Array.isArray(export_)) {
+    return {
+      format: 'array',
+      pairs: export_.filter((c) => c && c.name).map((c) => ({ name: c.name, value: String(c.value ?? '') })),
+    };
+  }
+  return { format: 'map', pairs: Object.entries(export_).map(([name, value]) => ({ name, value: String(value) })) };
+}
+
+// cookies file → [{name, export}] — single export gets name 'main'.
+function loadAccounts(file) {
+  const raw = readFileSync(file, 'utf8').trim();
+  const parsed = raw.startsWith('{') || raw.startsWith('[') ? JSON.parse(raw) : null;
+  if (parsed === null) return [{ name: 'main', export: raw }];
+  if (Array.isArray(parsed)) {
+    // [{name,value}] Cookie-Editor array = ONE account; [[...],[...]] = multi.
+    const single = parsed.length === 0 || parsed.every((c) => c && typeof c === 'object' && !Array.isArray(c) && 'name' in c);
+    return single ? [{ name: 'main', export: parsed }]
+                  : parsed.map((x, i) => ({ name: `account${i + 1}`, export: x }));
+  }
+  // {k:v} all strings = ONE map; {k: {..}|[]|str} mixed = named accounts.
+  const vals = Object.values(parsed);
+  const single = vals.length === 0 || vals.every((v) => typeof v === 'string');
+  return single ? [{ name: 'main', export: parsed }]
+                : Object.entries(parsed).map(([name, x]) => ({ name, export: x }));
+}
+
 function jar() {
   return cookiePairs.map((c) => `${c.name}=${c.value}`).join('; ');
 }
 
-function loadCookies(file) {
-  const raw = readFileSync(file, 'utf8').trim();
-  const parsed = raw.startsWith('{') || raw.startsWith('[') ? JSON.parse(raw) : null;
-  if (Array.isArray(parsed)) {
-    cookieFormat = 'array';
-    cookiePairs = parsed.filter((c) => c && c.name).map((c) => ({ name: c.name, value: String(c.value ?? '') }));
-    return;
+// Write jar back into export, preserving its shape (array/map). Header skipped.
+function pairsInto(export_, pairs) {
+  if (Array.isArray(export_)) {
+    const idx = new Map(export_.map((c, i) => [c.name, i]));
+    for (const { name, value } of pairs) {
+      if (idx.has(name)) export_[idx.get(name)].value = value;
+      else export_.push({ name, value, domain: '.voz.vn', path: '/' });
+    }
+    return export_;
   }
-  if (parsed && typeof parsed === 'object') {
-    cookieFormat = 'map';
-    cookiePairs = Object.entries(parsed).map(([name, value]) => ({ name, value: String(value) }));
-    return;
+  if (export_ && typeof export_ === 'object') {
+    const obj = {};
+    for (const { name, value } of pairs) obj[name] = value;
+    return obj;
   }
-  cookieFormat = 'header';
-  cookiePairs = parseCookieHeader(raw);
+  return export_;
 }
 
+// Persist rotated cookies back to the file, preserving multi-account shape.
 function persistCookies(file) {
-  // Write back in the file's original shape; header-string files skipped.
-  if (cookieFormat === 'array') {
-    const prev = JSON.parse(readFileSync(file, 'utf8'));
-    const idx = new Map(prev.map((c, i) => [c.name, i]));
-    for (const { name, value } of cookiePairs) {
-      if (idx.has(name)) prev[idx.get(name)].value = value;
-      else prev.push({ name, value, domain: '.voz.vn', path: '/' });
-    }
-    writeFileSync(file, JSON.stringify(prev, null, 2) + '\n');
-  } else if (cookieFormat === 'map') {
-    const obj = {};
-    for (const { name, value } of cookiePairs) obj[name] = value;
-    writeFileSync(file, JSON.stringify(obj, null, 2) + '\n');
+  const raw = readFileSync(file, 'utf8').trim();
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { return; } // header file: skip
+  if (ACCOUNTS.length === 1) {
+    writeFileSync(file, JSON.stringify(pairsInto(parsed, cookiePairs), null, 2) + '\n');
+    return;
   }
+  // Multi: map account name → export position, write rotated pairs in.
+  if (Array.isArray(parsed)) {
+    ACCOUNTS.forEach((acc, i) => { if (acc.name === `account${i + 1}`) pairsInto(parsed[i], acc.pairs); });
+  } else {
+    for (const acc of ACCOUNTS) {
+      if (acc.name in parsed) parsed[acc.name] = pairsInto(parsed[acc.name], acc.pairs);
+    }
+  }
+  writeFileSync(file, JSON.stringify(parsed, null, 2) + '\n');
 }
 
 // Merge set-cookie into jar — voz rotates xf_tfa_trust/xf_session.
@@ -100,11 +141,8 @@ if (!cookieFile) {
   console.error('Missing --cookies <file> (cookies.json or cookies.txt) or COOKIES_FILE env');
   process.exit(1);
 }
-loadCookies(cookieFile);
-// Proxying? Drop cf_clearance — IP-bound, foreign-IP clearance triggers worse challenges.
-if (!/:\/\/(?:www\.)?voz\.vn/.test(SITE)) {
-  cookiePairs = cookiePairs.filter((c) => c.name !== 'cf_clearance');
-}
+const ACCOUNTS = loadAccounts(cookieFile);
+const PROXYING = !/:\/\/(?:www\.)?voz\.vn/.test(SITE);
 const UA = arg('ua', DEFAULT_UA);
 const LOOP = has('loop') ? parseInterval(arg('loop', '10m')) : (has('once') ? 0 : parseInterval('10m'));
 const BURSTS = Math.max(1, Number(arg('bursts', '3')) || 1);
@@ -158,7 +196,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pause = () => sleep(REQ_GAP_MS[0] + Math.random() * REQ_GAP_MS[1]);
 const ts = () => new Date().toISOString().slice(11, 19); // HH:MM:SS
 let pageIndex = 0;
-const stats = { pages: 0, pixels: 0, tracks: 0, trackOk: 0, fail: null };
+let stats;
+const newStats = () => ({ pages: 0, pixels: 0, tracks: 0, trackOk: 0, fail: null });
 
 // One page visit: GET + checks + pixel + track-view for its ad items.
 async function visit(path) {
@@ -255,15 +294,41 @@ async function burst() {
   return allOk;
 }
 
-const tStart = Date.now();
-// Show route type, not the URL — proxy base is a secret, keep it out of logs.
-const route = /:\/\/(?:www\.)?voz\.vn/.test(SITE) ? 'voz.vn (direct)' : 'proxy (hidden)';
-console.log(`┌─ voz supporter ping`);
-console.log(`│  route  ${route}`);
-console.log(`│  mode   ${LOOP ? `loop ${Math.round(LOOP / 60e3)}min` : 'once'} · ${BURSTS} bursts · ${cookiePairs.length} cookies`);
-const okAll = await burst();
-console.log(`└─ done in ${((Date.now() - tStart) / 1000).toFixed(1)}s — pages ${stats.pages} · pixel ${stats.pixels} · track ${stats.trackOk}/${stats.tracks} ok${stats.fail ? ` · FAIL: ${stats.fail}` : ''}`);
+// Run all accounts — one failure doesn't stop the rest.
+async function runAccount(name) {
+  stats = newStats();
+  const tStart = Date.now();
+  const route = PROXYING ? 'proxy (hidden)' : 'voz.vn (direct)';
+  console.log(`┌─ ${name} · voz supporter ping`);
+  console.log(`│  route  ${route}`);
+  console.log(`│  mode   ${LOOP ? `loop ${Math.round(LOOP / 60e3)}min` : 'once'} · ${BURSTS} bursts · ${cookiePairs.length} cookies`);
+  const okAll = await burst();
+  console.log(`└─ ${name} done in ${((Date.now() - tStart) / 1000).toFixed(1)}s — pages ${stats.pages} · pixel ${stats.pixels} · track ${stats.trackOk}/${stats.tracks} ok${stats.fail ? ` · FAIL: ${stats.fail}` : ''}`);
+  return okAll;
+}
+
+// Prepare jar for account; cf_clearance dropped when proxying.
+function armAccount(acc) {
+  const { format, pairs } = pairsOf(acc.export);
+  cookieFormat = format;
+  cookiePairs = PROXYING ? pairs.filter((c) => c.name !== 'cf_clearance') : pairs;
+  acc.pairs = cookiePairs; // live ref for persistCookies
+}
+
+let anyFail = false;
+for (const acc of ACCOUNTS) {
+  armAccount(acc);
+  const ok = await runAccount(acc.name);
+  if (has('persist')) persistCookies(cookieFile);
+  if (!ok) anyFail = true;
+}
 // exitCode, not exit() — lets in-flight undici handles close cleanly
 // (exit() crashes libuv UV_HANDLE_CLOSING assert on Windows).
-if (!okAll && !LOOP) process.exitCode = 1;
-if (LOOP) setInterval(burst, LOOP);
+if (anyFail && !LOOP) process.exitCode = 1;
+if (LOOP) setInterval(async () => {
+  for (const acc of ACCOUNTS) {
+    armAccount(acc);
+    await runAccount(acc.name);
+    if (has('persist')) persistCookies(cookieFile);
+  }
+}, LOOP);

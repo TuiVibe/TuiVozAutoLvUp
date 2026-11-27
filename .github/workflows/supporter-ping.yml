@@ -2,10 +2,8 @@ name: voz supporter ping
 
 on:
   schedule:
-    # Every hour at minute 7 (spread off the top-of-hour rush — GitHub
-    # throttles cron; best-effort hourly, may jitter a few minutes).
     - cron: '7 * * * *'
-  workflow_dispatch:   # Actions tab → run manually for testing
+  workflow_dispatch:
 
 concurrency:
   group: supporter-ping
@@ -15,17 +13,7 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # One parallel job per account. Variable ACCOUNTS (Settings → Secrets and
-    # variables → Actions → Variables) is a JSON array naming which
-    # VOZ_COOKIES_<name> secrets exist, e.g. ["1","2","backup"] → jobs for
-    # VOZ_COOKIES_1, VOZ_COOKIES_2, VOZ_COOKIES_backup. Unset → ["1"].
-    strategy:
-      fail-fast: false            # one dead cookie shouldn't kill the others
-      matrix:
-        account: ${{ fromJSON(vars.ACCOUNTS || '["1"]') }}
     env:
-      VOZ_COOKIES: ${{ secrets[format('VOZ_COOKIES_{0}', matrix.account)] }}
-      # Secret VOZ_BASE overrides the route when needed — never echoed.
       VOZ_BASE: ${{ secrets.VOZ_BASE }}
     steps:
       - name: Check out repo
@@ -34,22 +22,17 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22   # needs >=20 for Headers.getSetCookie()
+          node-version: 22
 
-      - name: Skip missing account secret
-        if: ${{ env.VOZ_COOKIES == '' }}
-        run: echo "account '${{ matrix.account }}' - no VOZ_COOKIES_${{ matrix.account }} secret - skipping"
-
-      - name: Write cookies.json from secret
-        if: ${{ env.VOZ_COOKIES != '' }}
+      - name: Merge VOZ_COOKIES_* secrets into cookies.json
+        env:
+          SECRETS_JSON: ${{ toJSON(secrets) }}
         run: |
-          printf '%s' "$VOZ_COOKIES" > cookies.json
-          node -e "const c=JSON.parse(require('fs').readFileSync('cookies.json','utf8'));console.log('cookies loaded:',(Array.isArray(c)?c:Object.keys(c)).length)"
+          node scripts/merge-cookies.mjs
 
       - name: Mask proxy base URL
         if: ${{ env.VOZ_BASE != '' }}
         run: echo "::add-mask::$VOZ_BASE"
 
       - name: Run supporter ping
-        if: ${{ env.VOZ_COOKIES != '' }}
         run: node scripts/voz-supporter-ping.mjs --cookies cookies.json --once --bursts 3 --base "$VOZ_BASE" --persist
