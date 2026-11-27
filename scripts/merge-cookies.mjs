@@ -2,15 +2,19 @@
 // merge-cookies.mjs — collect selected VOZ_COOKIES_<n> env vars into
 // cookies.json ({n: export} map) for the ping script.
 //
-// ACCOUNTS env: comma list of numbers to merge, e.g. "1,2,3" → reads
-// VOZ_COOKIES_1, VOZ_COOKIES_2, VOZ_COOKIES_3. Unset/empty → "1".
+// ACCOUNTS env: bare number "3" → slots 1,2,3; or comma list "1,3"
+// for explicit picks. Reads VOZ_COOKIES_<n>. Unset/empty → "1".
 
 import { writeFileSync } from 'node:fs';
 
-const wanted = (process.env.ACCOUNTS || '1')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
+const raw = (process.env.ACCOUNTS || '1').trim();
+let wanted;
+if (/^\d+$/.test(raw)) {
+  const n = Math.min(Math.max(parseInt(raw, 10), 1), 16);
+  wanted = Array.from({ length: n }, (_, i) => String(i + 1));
+} else {
+  wanted = raw.split(',').map((s) => s.trim()).filter(Boolean);
+}
 
 const out = {};
 const missing = [];
