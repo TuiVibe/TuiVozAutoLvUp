@@ -15,13 +15,14 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # One parallel job per account. Secret VOZ_COOKIES_LIST is a JSON array
-    # naming which VOZ_COOKIES_<name> secrets exist, e.g. ["1","2","backup"]
-    # → jobs for VOZ_COOKIES_1, VOZ_COOKIES_2, VOZ_COOKIES_backup.
+    # One parallel job per account. Variable ACCOUNTS (Settings → Secrets and
+    # variables → Actions → Variables) is a JSON array naming which
+    # VOZ_COOKIES_<name> secrets exist, e.g. ["1","2","backup"] → jobs for
+    # VOZ_COOKIES_1, VOZ_COOKIES_2, VOZ_COOKIES_backup. Unset → ["1"].
     strategy:
       fail-fast: false            # one dead cookie shouldn't kill the others
       matrix:
-        account: ${{ fromJSON(secrets.VOZ_COOKIES_LIST || '["1"]') }}
+        account: ${{ fromJSON(vars.ACCOUNTS || '["1"]') }}
     env:
       VOZ_COOKIES: ${{ secrets[format('VOZ_COOKIES_{0}', matrix.account)] }}
       # Secret VOZ_BASE overrides the route when needed — never echoed.

@@ -256,8 +256,10 @@ async function burst() {
 }
 
 const tStart = Date.now();
+// Show route type, not the URL — proxy base is a secret, keep it out of logs.
+const route = /:\/\/(?:www\.)?voz\.vn/.test(SITE) ? 'voz.vn (direct)' : 'proxy (hidden)';
 console.log(`┌─ voz supporter ping`);
-console.log(`│  base   ${SITE}`);
+console.log(`│  route  ${route}`);
 console.log(`│  mode   ${LOOP ? `loop ${Math.round(LOOP / 60e3)}min` : 'once'} · ${BURSTS} bursts · ${cookiePairs.length} cookies`);
 const okAll = await burst();
 console.log(`└─ done in ${((Date.now() - tStart) / 1000).toFixed(1)}s — pages ${stats.pages} · pixel ${stats.pixels} · track ${stats.trackOk}/${stats.tracks} ok${stats.fail ? ` · FAIL: ${stats.fail}` : ''}`);

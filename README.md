@@ -5,23 +5,24 @@ pixel + Siropu `track-view`) to farm supporter points — no browser needed.
 
 ## Setup (once)
 
-1. **Secrets** — repo → Settings → Secrets and variables → Actions →
-   New secret, one **per account**:
-   - Names: `VOZ_COOKIES_1`, `VOZ_COOKIES_2`, `VOZ_COOKIES_3`, ...
-   - Value: paste that account's Cookie-Editor export for voz.vn (the
+1. **Variable `ACCOUNTS`** — Settings → Secrets and variables → Actions →
+   Variables. JSON array naming your account secrets, e.g.
+   `["1","2","backup"]`. Matrix spawns exactly that many jobs — no idle
+   slots. Unset → `["1"]`.
+
+2. **Secrets `VOZ_COOKIES_<name>`** — one per account, matching the list:
+   - `VOZ_COOKIES_1`, `VOZ_COOKIES_2`, `VOZ_COOKIES_backup`, ...
+   - Value: that account's Cookie-Editor export for voz.vn (the
      `[{name, value, domain: ".voz.vn", ...}]` array). A `{name: value}` map or
      raw `a=1; b=2` cookie header works too.
    - `cf_clearance` is unnecessary (stripped automatically when proxying).
    - Export fresh while logged in — `xf_session` dies in ~an hour of idle;
      `xf_user` is the long-lived one.
-   - Secret numbers must match the `SLOTS` variable below.
-
-2. **Variable `SLOTS`** — Settings → Secrets and variables → Actions →
-   Variables: JSON array of account slots to run, e.g. `[1,2,3]`.
-   Only those jobs spawn — no idle skip-jobs. Unset → `[1]`.
 
 3. **Secret `VOZ_BASE`** (optional) — route through your proxy.
    Unset → direct `https://voz.vn` (GH runner IPs may hit CF challenge).
+   URL is masked in logs (`::add-mask::`) and the script only prints
+   `route proxy (hidden)` — never the URL itself.
 
 3. Run it: Actions → **voz supporter ping** → Run workflow (or wait for the
    hourly cron at minute `07`). Each slot runs as its own parallel job —
