@@ -192,6 +192,19 @@ function parseThreads(html) {
   return [...links];
 }
 
+// window._xfr token — voz's googletag watchdog writes it into cookie xf_ls
+// when ads actually render. Missing xf_ls reads as adblocker, so emulate.
+let xfLs = '';
+function keepXfrToken(html) {
+  const m = html.match(/window\._xfr\s*=\s*"([^"]+)"/);
+  if (m) {
+    const list = (xfLs ? xfLs.split('_') : []).concat(m[1]).slice(-10);
+    xfLs = list.join('_');
+    const hit = cookiePairs.find((c) => c.name === 'xf_ls');
+    if (hit) hit.value = xfLs; else cookiePairs.push({ name: 'xf_ls', value: xfLs });
+  }
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pause = () => sleep(REQ_GAP_MS[0] + Math.random() * REQ_GAP_MS[1]);
 const ts = () => new Date().toISOString().slice(11, 19); // HH:MM:SS
@@ -218,7 +231,8 @@ async function visit(path) {
   }
   const csrf = (html.match(/csrf:\s*'([^']+)'/) || [])[1];
   const items = parseAdItems(html);
-  console.log(`  ✓ page    ${homeRes.status} ${path}  csrf=${csrf ? 'yes' : 'MISSING'}  ads=${items.length}`);
+  keepXfrToken(html);
+  console.log(`  ✓ page    ${homeRes.status} ${path}  csrf=${csrf ? 'yes' : 'MISSING'}  ads=${items.length}  xf_ls=${xfLs ? 'set' : '–'}`);
 
   // Anti-adblock pass pixel (p1 powerAPITag, b0 decoy ok, r1 reachable).
   await pause();
@@ -313,6 +327,7 @@ function armAccount(acc) {
   cookieFormat = format;
   cookiePairs = PROXYING ? pairs.filter((c) => c.name !== 'cf_clearance') : pairs;
   acc.pairs = cookiePairs; // live ref for persistCookies
+  xfLs = ''; // tokens are session-scoped — no bleed across accounts
 }
 
 let anyFail = false;
