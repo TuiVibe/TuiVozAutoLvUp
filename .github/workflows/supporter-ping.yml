@@ -38,7 +38,7 @@ jobs:
 
       - name: Skip empty slot
         if: ${{ env.VOZ_COOKIES == '' }}
-        run: echo "slot ${{ matrix.slot }}: no VOZ_COOKIES_${{ matrix.slot }} secret — skipping"
+        run: echo "slot ${{ matrix.slot }} - no VOZ_COOKIES_${{ matrix.slot }} secret - skipping"
 
       - name: Write cookies.json from secret
         if: ${{ env.VOZ_COOKIES != '' }}
