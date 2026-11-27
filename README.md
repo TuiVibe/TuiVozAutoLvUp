@@ -15,7 +15,7 @@ pixel + Siropu `track-view`) to farm supporter points — no browser needed.
    - Export fresh while logged in — `xf_session` dies in ~an hour of idle;
      `xf_user` is the long-lived one.
 
-2. **Variable `ACCOUNTS`** — comma list selecting which secrets merge,
+2. **Secret `ACCOUNTS`** — comma list selecting which cookie secrets merge,
    e.g. `1,2,3` → runs `VOZ_COOKIES_1..3`. Unset → `1`.
    Listed-but-empty slots warn and skip; accounts run sequentially in
    one job — one dead account doesn't stop the rest.

@@ -23,7 +23,7 @@ jobs:
 
       - name: Merge VOZ_COOKIES_* secrets into cookies.json
         env:
-          ACCOUNTS: ${{ vars.ACCOUNTS || '1' }}
+          ACCOUNTS: ${{ secrets.ACCOUNTS || '1' }}
           VOZ_COOKIES_1:  ${{ secrets.VOZ_COOKIES_1 }}
           VOZ_COOKIES_2:  ${{ secrets.VOZ_COOKIES_2 }}
           VOZ_COOKIES_3:  ${{ secrets.VOZ_COOKIES_3 }}
