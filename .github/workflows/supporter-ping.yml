@@ -15,18 +15,16 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # One parallel job per account. Which slots run is controlled by repo
-    # variable SLOTS (Settings → Secrets and variables → Actions → Variables):
-    #   SLOTS = [1,2,3]   → secrets VOZ_COOKIES_1..3, three jobs
-    #   SLOTS unset       → [1] (single account)
+    # One parallel job per account. Secret VOZ_COOKIES_LIST is a JSON array
+    # naming which VOZ_COOKIES_<name> secrets exist, e.g. ["1","2","backup"]
+    # → jobs for VOZ_COOKIES_1, VOZ_COOKIES_2, VOZ_COOKIES_backup.
     strategy:
       fail-fast: false            # one dead cookie shouldn't kill the others
       matrix:
-        slot: ${{ fromJSON(vars.SLOTS || '[1]') }}
+        account: ${{ fromJSON(secrets.VOZ_COOKIES_LIST || '["1"]') }}
     env:
-      # Format resolves per slot: VOZ_COOKIES_1, VOZ_COOKIES_2, ...
-      VOZ_COOKIES: ${{ secrets[format('VOZ_COOKIES_{0}', matrix.slot)] }}
-      # Secret VOZ_BASE overrides the proxy route when needed
+      VOZ_COOKIES: ${{ secrets[format('VOZ_COOKIES_{0}', matrix.account)] }}
+      # Secret VOZ_BASE overrides the route when needed — never echoed.
       VOZ_BASE: ${{ secrets.VOZ_BASE }}
     steps:
       - name: Check out repo
@@ -37,15 +35,19 @@ jobs:
         with:
           node-version: 22   # needs >=20 for Headers.getSetCookie()
 
-      - name: Skip empty slot
+      - name: Skip missing account secret
         if: ${{ env.VOZ_COOKIES == '' }}
-        run: echo "slot ${{ matrix.slot }} - no VOZ_COOKIES_${{ matrix.slot }} secret - skipping"
+        run: echo "account '${{ matrix.account }}' - no VOZ_COOKIES_${{ matrix.account }} secret - skipping"
 
       - name: Write cookies.json from secret
         if: ${{ env.VOZ_COOKIES != '' }}
         run: |
           printf '%s' "$VOZ_COOKIES" > cookies.json
           node -e "const c=JSON.parse(require('fs').readFileSync('cookies.json','utf8'));console.log('cookies loaded:',(Array.isArray(c)?c:Object.keys(c)).length)"
+
+      - name: Mask proxy base URL
+        if: ${{ env.VOZ_BASE != '' }}
+        run: echo "::add-mask::$VOZ_BASE"
 
       - name: Run supporter ping
         if: ${{ env.VOZ_COOKIES != '' }}
