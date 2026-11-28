@@ -2,8 +2,8 @@
 /**
  * voz-supporter-ping.mjs — mimic a real voz.vn page view's supporter telemetry.
  *
- * Sends:  GET /xfmg.php?s=d:u:p1b0r1e0 (anti-adblock pass pixel)
- *         POST /index.php?sam-item/<id>/track-view (Siropu view, _xfToken)
+ * Sends:  GET /xfmg.php?s=d:u:p1b0r1e0 (anti-adblock pass pixel, as Image)
+ *         POST /index.php?sam-item/<id>/track-view (Siropu view, JSON+_xfToken)
  *
  * Usage:  node voz-supporter-ping.mjs --cookies cookies.json [--base <url>]
  *         [--once | --loop 10m] [--bursts 3] [--persist]
@@ -236,9 +236,13 @@ async function visit(path) {
   console.log(`  ✓ page    ${homeRes.status} ${path}  csrf=${csrf ? 'yes' : 'MISSING'}  ads=${items.length}  xf_ls=${xfLs ? 'set' : '–'}`);
 
   // Anti-adblock pass pixel (p1 powerAPITag, b0 decoy ok, r1 reachable).
+  // Real page emits it via `new Image()` → fetch metadata is image/no-cors,
+  // not document/navigate.
   await pause();
+  const imgHeaders = headers({ 'Sec-Fetch-Dest': 'image', 'Sec-Fetch-Mode': 'no-cors', 'Accept': 'image/avif,image/webp,*/*' });
+  delete imgHeaders['Sec-Fetch-User'];
   const ping = await fetch(`${SITE}/xfmg.php?s=d:u:p1b0r1e0&n=${Math.random().toString(36).slice(2)}`, {
-    headers: headers(),
+    headers: imgHeaders,
   }).catch((e) => ({ status: 0, err: String(e) }));
   if (ping.headers) absorbSetCookies(ping);
   stats.pixels++;
@@ -249,23 +253,28 @@ async function visit(path) {
   if (csrf && items.length) {
     for (const { id, position } of items) {
       await pause();
-      const body = new URLSearchParams({
+      // Real XF.ajax posts JSON with _xfRequestUri — mirror it exactly.
+      const body = JSON.stringify({
         position_id: position,
-        _xfToken: csrf,
         _xfResponseType: 'json',
-        _xfWithData: '1',
-      }).toString();
+        _xfWithData: 1,
+        _xfRequestUri: path,
+        _xfToken: csrf,
+      });
+      const xhrHeaders = headers({
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        'Accept': 'application/json',
+        'Sec-Fetch-Dest': 'empty',
+        'Sec-Fetch-Mode': 'cors',
+        'Sec-Fetch-Site': 'same-origin',
+        'Origin': SITE,
+        'Referer': `${SITE}${path}`,
+      });
+      delete xhrHeaders['Sec-Fetch-User'];
       const r = await fetch(`${SITE}/index.php?sam-item/${id}/track-view`, {
         method: 'POST',
-        headers: headers({
-          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-          'X-Requested-With': 'XMLHttpRequest',
-          'Accept': 'application/json, text/javascript, */*; q=0.01',
-          'Sec-Fetch-Dest': 'empty',
-          'Sec-Fetch-Mode': 'cors',
-          'Sec-Fetch-Site': 'same-origin',
-          'Origin': SITE,
-        }),
+        headers: xhrHeaders,
         body,
       });
       absorbSetCookies(r);
