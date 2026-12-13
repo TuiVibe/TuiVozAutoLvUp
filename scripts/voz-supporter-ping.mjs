@@ -131,6 +131,14 @@ function absorbSetCookies(res) {
     if (i < 0) continue;
     const name = first.slice(0, i).trim();
     const value = first.slice(i + 1).trim();
+    // XenForo deletes a cookie with `=deleted` + an expiry in the past
+    // (voz does this to xf_ls on every app request).
+    const expired = /max-age\s*=\s*0\b|expires\s*=\s*thu,\s*01[\s-]jan[\s-]1970/i.test(sc);
+    if (expired || value === 'deleted') {
+      const idx = cookiePairs.findIndex((c) => c.name === name);
+      if (idx >= 0) cookiePairs.splice(idx, 1);
+      continue;
+    }
     const hit = cookiePairs.find((c) => c.name === name);
     if (hit) hit.value = value;
     else cookiePairs.push({ name, value });
@@ -195,15 +203,26 @@ function parseThreads(html) {
 
 // window._xfr token — voz's googletag watchdog writes it into cookie xf_ls
 // when ads actually render. Missing xf_ls reads as adblocker, so emulate.
+// CRITICAL: every XF request (page GET, index.php XHR, sam-item/*) CONSUMES
+// and clears xf_ls server-side; only /xfmg.php and /xfes.php leave it alone.
+// So the token must be written AFTER this page's track-views — a real page
+// fires the ad-view POST first and the watchdog writes xf_ls ~10s later.
 let xfLs = '';
-function keepXfrToken(html) {
+function readXfrToken(html) {
   const m = html.match(/window\._xfr\s*=\s*"([^"]+)"/);
-  if (m) {
-    const list = (xfLs ? xfLs.split('_') : []).concat(m[1]).slice(-10);
-    xfLs = list.join('_');
-    const hit = cookiePairs.find((c) => c.name === 'xf_ls');
-    if (hit) hit.value = xfLs; else cookiePairs.push({ name: 'xf_ls', value: xfLs });
-  }
+  return m ? m[1] : '';
+}
+function writeXfLs(token) {
+  if (!token) return;
+  // Read the live jar, not an in-memory accumulator: voz deletes xf_ls on
+  // every app request, so a real client only ever holds one token.
+  const hit = cookiePairs.find((c) => c.name === 'xf_ls');
+  const list = hit && hit.value ? hit.value.split('_').filter(Boolean) : [];
+  if (list[list.length - 1] === token) return;
+  list.push(token);
+  const value = list.slice(-10).join('_');
+  if (hit) hit.value = value; else cookiePairs.push({ name: 'xf_ls', value });
+  xfLs = value;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -232,8 +251,8 @@ async function visit(path) {
   }
   const csrf = (html.match(/csrf:\s*'([^']+)'/) || [])[1];
   const items = parseAdItems(html);
-  keepXfrToken(html);
-  console.log(`  ✓ page    ${homeRes.status} ${path}  csrf=${csrf ? 'yes' : 'MISSING'}  ads=${items.length}  xf_ls=${xfLs ? 'set' : '–'}`);
+  const pageToken = readXfrToken(html);
+  console.log(`  ✓ page    ${homeRes.status} ${path}  csrf=${csrf ? 'yes' : 'MISSING'}  ads=${items.length}  xfr=${pageToken ? 'ok' : '–'}`);
 
   // Anti-adblock pass pixel (p1 powerAPITag, b0 decoy ok, r1 reachable).
   // Real page emits it via `new Image()` → fetch metadata is image/no-cors,
@@ -287,6 +306,10 @@ async function visit(path) {
   } else {
     console.log(`  – track   skipped (${!csrf ? 'no csrf' : 'no ad items on page'})`);
   }
+
+  // Ads "rendered" proof last: mirrors the watchdog writing xf_ls after the
+  // ad-view POST, so the next XF request carries it.
+  writeXfLs(pageToken);
   return { ok: true, html };
 }
 
